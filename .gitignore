@@ -11,6 +11,11 @@ storage/
 node_modules/
 dist/
 *.dump
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
 *.sql
 *.csv
 *.parquet

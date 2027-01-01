@@ -1,133 +1,107 @@
-from pathlib import Path
+"""Liquidity's private, versioned backend API."""
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+import logging
+from uuid import uuid4
 
-from .db import Session
-from .domain import RunConfig, Spec, parse_csv, simulate
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, RedirectResponse
+from starlette.exceptions import HTTPException
+
+from . import auth_api, backtest_api, community_api, ingestion, repository_api, strategy_api
 from .health import router as health_router
-from .models import Dataset, Run, Strategy, Version
+from .request_limits import BodyLimitMiddleware
 
-app = FastAPI(title="Liquidity Research API")
-app.include_router(health_router)
+log = logging.getLogger(__name__)
+app = FastAPI(title="Liquidity API", version="1.0")
+app.add_middleware(BodyLimitMiddleware)
+for router in (
+    health_router,
+    auth_api.router,
+    repository_api.router,
+    strategy_api.router,
+    ingestion.router,
+    backtest_api.router,
+    community_api.router,
+):
+    app.include_router(router)
 
 
-def fail(message):
-    raise HTTPException(422, detail=str(message))
-
-
-@app.post("/api/datasets", status_code=201)
-def upload(file: UploadFile = File(), symbol: str = Form(), timeframe: str = Form()):
-    if symbol not in {"EURUSD", "GBPUSD", "USDJPY", "XAUUSD"} or timeframe not in {
-        "M1",
-        "M5",
-        "M15",
-        "H1",
-        "H4",
-        "D1",
-    }:
-        fail("Unsupported symbol or timeframe")
-    try:
-        rows, checksum = parse_csv(file.file.read(10_000_001))
-    except ValueError as e:
-        fail(e)
-    with Session.begin() as db:
-        existing = db.scalar(
-            select(Dataset).where(
-                Dataset.symbol == symbol,
-                Dataset.timeframe == timeframe,
-                Dataset.checksum == checksum,
-            )
+@app.middleware("http")
+async def request_id(request: Request, call_next):
+    request.state.request_id = str(uuid4())
+    # Reject oversized declared uploads before multipart parsing.
+    length = request.headers.get("content-length")
+    if length and (not length.isdigit() or int(length) > 10_100_000):
+        return JSONResponse(
+            status_code=413,
+            content={
+                "error": {
+                    "code": "BODY_TOO_LARGE",
+                    "message": "Request body exceeds the limit",
+                    "request_id": request.state.request_id,
+                }
+            },
         )
-        if existing:
-            return {"id": existing.id, "duplicate": True}
-        obj = Dataset(symbol=symbol, timeframe=timeframe, checksum=checksum, candles=rows)
-        db.add(obj)
-        db.flush()
-        return {"id": obj.id, "rows": len(rows)}
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request.state.request_id
+    return response
 
 
-@app.get("/api/datasets")
-def datasets():
-    with Session() as db:
-        return [
-            {
-                "id": x.id,
-                "symbol": x.symbol,
-                "timeframe": x.timeframe,
-                "rows": len(x.candles),
-                "start": x.candles[0][0],
-                "end": x.candles[-1][0],
+def error_response(
+    request: Request, status: int, code: str, message: str, fields=None
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        content={
+            "error": {
+                "code": code,
+                "message": message,
+                "field_errors": fields or [],
+                "request_id": getattr(request.state, "request_id", None),
             }
-            for x in db.scalars(select(Dataset).order_by(Dataset.created_at.desc()).limit(100))
-        ]
+        },
+    )
 
 
-@app.post("/api/strategies", status_code=201)
-def create_strategy(spec: Spec):
-    try:
-        spec.check()
-    except ValueError as e:
-        fail(e)
-    with Session.begin() as db:
-        s = Strategy(name=spec.name)
-        db.add(s)
-        db.flush()
-        v = Version(strategy_id=s.id, number=1, spec=spec.model_dump())
-        db.add(v)
-        db.flush()
-        return {"id": s.id, "version_id": v.id}
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc: HTTPException):
+    response = error_response(request, exc.status_code, f"HTTP_{exc.status_code}", str(exc.detail))
+    if exc.headers:
+        response.headers.update(exc.headers)
+    return response
 
 
-@app.get("/api/strategies")
-def strategies():
-    with Session() as db:
-        return [
-            {"id": v.id, "strategy_id": v.strategy_id, "number": v.number, **v.spec}
-            for v in db.scalars(select(Version).order_by(Version.number.desc()).limit(100))
-        ]
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # Never echo submitted values, especially passwords and source code.
+    fields = [
+        {"field": ".".join(str(x) for x in e["loc"]), "message": e["msg"]} for e in exc.errors()
+    ]
+    return error_response(request, 422, "VALIDATION_ERROR", "Invalid request", fields)
 
 
-@app.post("/api/backtests", status_code=201)
-def backtest(config: RunConfig):
-    with Session.begin() as db:
-        d, v = db.get(Dataset, config.dataset_id), db.get(Version, config.version_id)
-        if not d or not v:
-            raise HTTPException(404, "Dataset or strategy version not found")
-        try:
-            result = simulate(d.candles, Spec(**v.spec), config)
-        except ValueError as e:
-            fail(e)
-        run = Run(
-            dataset_id=d.id,
-            version_id=v.id,
-            engine_version="ema-long-v1",
-            config=config.model_dump(),
-            result=result,
-        )
-        db.add(run)
-        db.flush()
-        return {"id": run.id, "result": result}
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, exc: Exception):
+    log.error(
+        "Unhandled request error request_id=%s",
+        getattr(request.state, "request_id", None),
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
+    return error_response(request, 500, "INTERNAL_ERROR", "An unexpected error occurred")
 
 
-@app.get("/api/backtests")
-def runs():
-    with Session() as db:
-        return [
-            {
-                "id": r.id,
-                "created_at": r.created_at,
-                "result": {
-                    k: r.result[k] for k in ("final_equity", "return_pct", "max_drawdown_pct")
-                },
-            }
-            for r in db.scalars(select(Run).order_by(Run.created_at.desc()).limit(100))
-        ]
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse("/docs")
 
 
-app.mount(
-    "/",
-    StaticFiles(directory=Path(__file__).resolve().parents[1] / "frontend", html=True),
-    name="ui",
+@app.api_route(
+    "/api/{legacy_path:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    include_in_schema=False,
 )
+def retired_api(legacy_path: str):
+    from fastapi import HTTPException
+
+    raise HTTPException(410, "Legacy API retired. Use authenticated /api/v1 endpoints.")
