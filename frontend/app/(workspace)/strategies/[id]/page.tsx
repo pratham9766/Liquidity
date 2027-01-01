@@ -1,0 +1,4 @@
+import { StrategyDetail } from "@/components/strategy-lab";
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <StrategyDetail id={(await params).id} />;
+}

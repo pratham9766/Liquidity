@@ -14,6 +14,12 @@ const allowed = [
   /^repositories$/,
   /^repositories\/[\w-]+$/,
   /^repositories\/[\w-]+\/(members|invitations|strategies|backtests)$/,
+  /^repositories\/[\w-]+\/strategy-validation$/,
+  /^strategies\/[\w-]+$/,
+  /^strategies\/[\w-]+\/versions$/,
+  /^strategies\/[\w-]+\/versions\/compare$/,
+  /^strategy-versions\/[\w-]+$/,
+  /^users\/[\w-]+$/,
   /^repositories\/[\w-]+\/members\/[\w-]+$/,
   /^invitations$/,
   /^invitations\/[\w-]+\/(accept|reject|revoke)$/,
@@ -89,6 +95,12 @@ async function handle(request: NextRequest, context: Context) {
   for (const key of ["offset", "limit"]) {
     const value = request.nextUrl.searchParams.get(key);
     if (value !== null && /^\d{1,8}$/.test(value)) query.set(key, value);
+  }
+  if (/^strategies\/[\w-]+\/versions\/compare$/.test(path)) {
+    for (const key of ["left", "right"]) {
+      const value = request.nextUrl.searchParams.get(key);
+      if (value && /^[\w-]{1,36}$/.test(value)) query.set(key, value);
+    }
   }
   const target = path + (query.size ? `?${query}` : "");
   try {

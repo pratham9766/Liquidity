@@ -20,4 +20,6 @@ A strategy has a symbol, timeframe, side, entry conditions, optional exit condit
 
 Supported operands are open, high, low, close, constant with value, and ema, sma or rsi with period from 2 to 500. Operators are above, below, crosses_above and crosses_below. Crossovers compare the previous and current completed bar. Indicator warmup produces no signal until enough history exists.
 
+Conditions within each entry or exit list are combined with AND. MACD, OR groups and fixed-quantity sizing are unsupported. See [Strategy Lab](STRATEGY_LAB.md) for the authenticated validation and version workflow.
+
 EMA is seeded with the first period's simple average and uses 2/(period+1) smoothing. RSI uses rolling simple average gains and losses, with 50 for a flat window. This differs from Wilder's smoothed RSI. The engine evaluates all conditions using data available at the current bar only.

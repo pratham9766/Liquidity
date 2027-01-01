@@ -50,10 +50,11 @@ export function RepositoryDetail({ id }: { id: string }) {
     <div className="detail-meta"><span className="pill"><LockKeyhole size={13} /> Private</span>
       {role && <span className="pill"><Users size={13} /> {role.toLowerCase()}</span>}<span>Updated {formatDate(repo.data.updated_at)}</span></div>
     <div className="overview-grid">
-      <section className="panel"><div className="panel-heading"><div><div className="eyebrow">RESEARCH</div><h2>Strategies</h2></div></div>
+      <section className="panel"><div className="panel-heading"><div><div className="eyebrow">RESEARCH</div><h2>Strategies</h2></div>
+        {(role === "OWNER" || role === "COLLABORATOR") && <Link className="link-arrow" href={`/strategies/new?repository=${id}`}>New strategy <ArrowRight size={15} /></Link>}</div>
         {strategies.isPending ? <Loading /> : strategies.isError ? <ErrorNotice error={strategies.error} retry={() => void strategies.refetch()} /> :
           !strategies.data.length ? <div className="compact-empty"><FolderGit2 size={18} />No strategies in this repository.</div> :
-          <div className="list">{strategies.data.map(s => <div className="list-row" key={s.id}><span className="row-main"><strong>{s.name}</strong><small>{s.execution_type} · {formatDate(s.created_at)}</small></span></div>)}</div>}
+          <div className="list">{strategies.data.map(s => <Link href={`/strategies/${s.id}`} className="list-row" key={s.id}><span className="row-main"><strong>{s.name}</strong><small>{s.execution_type} · {formatDate(s.updated_at)}</small></span><ArrowRight size={15} /></Link>)}</div>}
       </section>
       <section className="panel"><div className="panel-heading"><div><div className="eyebrow">ACCESS</div><h2>Members</h2></div></div>
         {members.isPending ? <Loading /> : members.isError ? <ErrorNotice error={members.error} retry={() => void members.refetch()} /> :

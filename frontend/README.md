@@ -1,6 +1,6 @@
 # Liquidity frontend
 
-Milestone 1 provides the authenticated workspace, private repository creation and access management, profile settings and read-only research inventory. The backend remains authoritative for permissions and data.
+The frontend provides the authenticated workspace, private repositories, profile settings and the Strategy Lab. The backend remains authoritative for permissions and data.
 
 ## Run locally
 
@@ -41,6 +41,6 @@ The suite covers registration, login, logout, refresh, protected routes, reposit
 
 ## Scope
 
-Strategy editing and version comparison, CSV uploads, backtest submission and analytics charts are later milestones. Python execution remains disabled in the backend. The read-only strategy and backtest inventory covers the eight most recent repositories, with up to 100 records per repository.
+The Strategy Lab supports guided DSL editing, validation, immutable versions and comparison. See [Strategy Lab](../docs/STRATEGY_LAB.md). CSV uploads, backtest submission and analytics charts remain later milestones. Python execution remains disabled. The recent strategy and backtest inventory covers eight repositories, with up to 100 records per repository page.
 
 See the [foundation checklist](../docs/FRONTEND_FOUNDATION_CHECKLIST.md) for integration details.

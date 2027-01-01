@@ -33,6 +33,61 @@ CSV = """timestamp,open,high,low,close,volume
 """
 
 
+def test_strategy_lab_validation_and_version_metadata(client, make_user):
+    owner_id, owner, _ = make_user("labowner")
+    viewer_id, viewer, _ = make_user("labviewer")
+    repo = client.post("/api/v1/repositories", headers=owner, json={"name": "Lab"}).json()["id"]
+    invite = client.post(
+        f"/api/v1/repositories/{repo}/invitations",
+        headers=owner,
+        json={"user_id": viewer_id, "role": "VIEWER"},
+    ).json()["id"]
+    assert client.post(f"/api/v1/invitations/{invite}/accept", headers=viewer).status_code == 200
+    validate = f"/api/v1/repositories/{repo}/strategy-validation"
+    response = client.post(validate, headers=owner, json={"spec": SPEC})
+    assert response.status_code == 200, response.text
+    assert response.json()["spec"]["side"] == "long"
+    assert client.post(validate, headers=viewer, json={"spec": SPEC}).status_code == 403
+    invalid = {
+        **SPEC,
+        "entry": [{"operator": "or", "left": {"kind": "close"}, "right": {"kind": "close"}}],
+    }
+    assert client.post(validate, headers=owner, json={"spec": invalid}).status_code == 422
+    assert client.get(f"/api/v1/repositories/{repo}/strategies", headers=owner).json() == []
+    created = client.post(
+        f"/api/v1/repositories/{repo}/strategies", headers=owner, json={"name": "Lab", "spec": SPEC}
+    ).json()
+    assert created["creator_id"] == owner_id and created["current_version"] == 1
+    sid = created["id"]
+    version = client.post(
+        f"/api/v1/strategies/{sid}/versions",
+        headers=owner,
+        json={"spec": {**SPEC, "side": "short"}, "notes": "Short side"},
+    )
+    assert version.status_code == 201
+    stale = client.post(
+        f"/api/v1/strategies/{sid}/versions",
+        headers=owner,
+        json={"spec": SPEC, "base_version_id": created["version"]["id"]},
+    )
+    assert stale.status_code == 409
+    current = client.get(f"/api/v1/strategies/{sid}", headers=viewer).json()
+    assert current["current_version"] == 2 and current["current_version_id"] == version.json()["id"]
+    assert (
+        client.post(
+            f"/api/v1/strategies/{sid}/versions", headers=viewer, json={"spec": SPEC}
+        ).status_code
+        == 403
+    )
+    assert client.delete(f"/api/v1/strategies/{sid}", headers=viewer).status_code == 403
+    comparison = client.get(
+        f"/api/v1/strategies/{sid}/versions/compare",
+        headers=viewer,
+        params={"left": created["version"]["id"], "right": version.json()["id"]},
+    )
+    assert comparison.status_code == 200 and comparison.json()["diff"]
+
+
 @pytest.fixture
 def client():
     with TestClient(app, raise_server_exceptions=True) as c:

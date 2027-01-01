@@ -69,7 +69,7 @@ export function Overview() {
       {repos.isPending || strategyPending ? <Loading label="Loading strategies" /> : repos.isError || strategyError ?
         <ErrorNotice error={repos.error || activity.strategies.find(q => q.isError)?.error} retry={() => { void repos.refetch(); activity.strategies.forEach(q => void q.refetch()); }} /> :
         !strategies.length ? <div className="compact-empty"><Layers3 size={19} /><span>No strategies in your recent repositories.</span></div> :
-        <div className="list">{strategies.slice(0, 4).map(s => <Link className="list-row" href={`/repositories/${s.repository_id}`} key={s.id}>
+        <div className="list">{strategies.slice(0, 4).map(s => <Link className="list-row" href={`/strategies/${s.id}`} key={s.id}>
           <span className="row-icon"><GitBranch size={18} /></span><span className="row-main"><strong>{s.name}</strong><small>{s.execution_type} · {formatDate(s.created_at)}</small></span><ArrowRight size={16} /></Link>)}</div>}
     </section>
   </>;

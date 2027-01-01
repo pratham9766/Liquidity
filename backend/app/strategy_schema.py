@@ -87,3 +87,4 @@ class VersionInput(Strict):
     spec: dict = Field(default_factory=dict)
     source: str | None = Field(default=None, max_length=50000)
     notes: str = Field(default="", max_length=1000)
+    base_version_id: str | None = Field(default=None, min_length=1, max_length=36)

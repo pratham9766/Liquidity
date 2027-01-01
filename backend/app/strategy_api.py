@@ -2,6 +2,7 @@
 
 import difflib
 import json
+from datetime import timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field
@@ -10,11 +11,11 @@ from sqlalchemy.orm import Session
 
 from .dependencies import current_user, database, repository_access
 from .domain import Strict
-from .entities import Repository, User
+from .entities import Profile, Repository, User
 from .models import Strategy, Version
 from .repository_api import event
 from .security import utcnow
-from .strategy_schema import StrategyInput, VersionInput
+from .strategy_schema import StrategyDSL, StrategyInput, VersionInput
 
 router = APIRouter(prefix="/api/v1", tags=["strategies"])
 
@@ -22,6 +23,10 @@ router = APIRouter(prefix="/api/v1", tags=["strategies"])
 class StrategyMetadata(Strict):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=2000)
+
+
+class StrategyValidation(Strict):
+    spec: StrategyDSL
 
 
 def strategy_access(
@@ -61,7 +66,84 @@ def strategy_data(s: Strategy) -> dict:
         "description": s.description,
         "execution_type": s.execution_type,
         "created_at": s.created_at,
+        "updated_at": s.updated_at,
     }
+
+
+def with_version_metadata(db: Session, strategies: list[Strategy]) -> list[dict]:
+    """Return existing authors and latest versions in one query for the whole page."""
+    if not strategies:
+        return []
+
+    def version_field(field, descending=True):
+        order = Version.number.desc() if descending else Version.number.asc()
+        return (
+            select(field)
+            .where(Version.strategy_id == Strategy.id)
+            .order_by(order)
+            .limit(1)
+            .correlate(Strategy)
+            .scalar_subquery()
+        )
+
+    rows = db.execute(
+        select(
+            Strategy.id,
+            version_field(Version.id).label("current_version_id"),
+            version_field(Version.number).label("current_version"),
+            version_field(Version.created_at).label("current_version_created_at"),
+            version_field(Version.spec).label("current_spec"),
+            version_field(Version.author_id, descending=False).label("creator_id"),
+            (
+                select(Profile.username)
+                .join(Version, Version.author_id == Profile.user_id)
+                .where(Version.strategy_id == Strategy.id)
+                .order_by(Version.number.asc())
+                .limit(1)
+                .correlate(Strategy)
+                .scalar_subquery()
+            ).label("creator_username"),
+        ).where(Strategy.id.in_([s.id for s in strategies]))
+    )
+    metadata = {
+        row.id: {
+            "current_version_id": row.current_version_id,
+            "current_version": row.current_version,
+            "current_version_created_at": row.current_version_created_at,
+            "creator_id": row.creator_id,
+            "creator_username": row.creator_username,
+            "symbol": (row.current_spec or {}).get("symbol"),
+            "timeframe": (row.current_spec or {}).get("timeframe"),
+            "side": (row.current_spec or {}).get("side"),
+        }
+        for row in rows
+    }
+
+    def utc_key(stamp):
+        return stamp.replace(tzinfo=timezone.utc) if stamp.tzinfo is None else stamp
+
+    result = []
+    for strategy in strategies:
+        info = metadata[strategy.id]
+        last_version = info["current_version_created_at"]
+        updated = (
+            max(strategy.updated_at, last_version, key=utc_key)
+            if last_version
+            else strategy.updated_at
+        )
+        result.append({**strategy_data(strategy), **info, "updated_at": updated})
+    return result
+
+
+@router.post("/repositories/{repo_id}/strategy-validation")
+def validate_strategy(
+    repo_id: str,
+    body: StrategyValidation,
+    user: User = Depends(current_user),
+    db: Session = Depends(database),
+) -> dict:
+    repository_access(db, repo_id, user.id, "COLLABORATOR")
+    return {"spec": body.spec.model_dump()}
 
 
 @router.post("/repositories/{repo_id}/strategies", status_code=201)
@@ -91,7 +173,7 @@ def create_strategy(
     db.add(v)
     event(db, user, repo, "strategy.created")
     db.commit()
-    return {**strategy_data(s), "version": version_data(v)}
+    return {**with_version_metadata(db, [s])[0], "version": version_data(v)}
 
 
 @router.get("/repositories/{repo_id}/strategies")
@@ -103,16 +185,16 @@ def list_strategies(
     limit: int = Query(50, ge=1, le=100),
 ) -> list:
     repository_access(db, repo_id, user.id)
-    return [
-        strategy_data(s)
-        for s in db.scalars(
+    strategies = list(
+        db.scalars(
             select(Strategy)
             .where(Strategy.repository_id == repo_id, Strategy.deleted_at.is_(None))
             .order_by(Strategy.created_at.desc())
             .offset(offset)
             .limit(limit)
         )
-    ]
+    )
+    return with_version_metadata(db, strategies)
 
 
 @router.get("/strategies/{strategy_id}")
@@ -120,7 +202,7 @@ def get_strategy(
     strategy_id: str, user: User = Depends(current_user), db: Session = Depends(database)
 ) -> dict:
     strategy, _ = strategy_access(db, strategy_id, user.id)
-    return strategy_data(strategy)
+    return with_version_metadata(db, [strategy])[0]
 
 
 @router.put("/strategies/{strategy_id}")
@@ -135,7 +217,7 @@ def update_strategy(
     strategy.updated_at = utcnow()
     event(db, user, repo, "strategy.updated")
     db.commit()
-    return strategy_data(strategy)
+    return with_version_metadata(db, [strategy])[0]
 
 
 @router.delete("/strategies/{strategy_id}", status_code=204)
@@ -167,15 +249,15 @@ def create_version(
         )
     except ValidationError as exc:
         raise HTTPException(422, "Invalid strategy specification") from exc
-    number = (
-        db.scalar(
-            select(Version.number)
-            .where(Version.strategy_id == strategy.id)
-            .order_by(Version.number.desc())
-            .limit(1)
-        )
-        or 0
+    latest = db.scalar(
+        select(Version)
+        .where(Version.strategy_id == strategy.id)
+        .order_by(Version.number.desc())
+        .limit(1)
     )
+    if body.base_version_id and (not latest or latest.id != body.base_version_id):
+        raise HTTPException(409, "A newer version was published. Reload before publishing.")
+    number = latest.number if latest else 0
     v = Version(
         strategy_id=strategy.id,
         number=number + 1,
@@ -185,6 +267,7 @@ def create_version(
         notes=body.notes,
     )
     db.add(v)
+    strategy.updated_at = utcnow()
     event(db, user, repo, "strategy.version_created")
     db.commit()
     return version_data(v)

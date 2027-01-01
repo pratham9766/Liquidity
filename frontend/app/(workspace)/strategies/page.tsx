@@ -1,2 +1,2 @@
-import { ResearchList } from "@/components/workspace-pages";
-export default function Page() { return <ResearchList kind="strategies" />; }
+import { StrategyLab } from "@/components/strategy-lab";
+export default function Page() { return <StrategyLab />; }

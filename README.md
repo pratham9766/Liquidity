@@ -42,6 +42,7 @@ PostgreSQL is the primary database. See [Development setup](docs/DEVELOPMENT_SET
 - [Python SDK and execution boundary](docs/PYTHON_SDK.md)
 - [Security](docs/SECURITY.md)
 - [Implementation checklist](docs/BACKEND_CHECKLIST.md)
+- [Strategy Lab](docs/STRATEGY_LAB.md)
 
 ## Important limitations
 
