@@ -31,6 +31,7 @@ export function StrategyLab() {
   return <>
     <PageHeading eyebrow="RESEARCH WORKSPACE" title="Strategy Lab" description="Create, inspect and version your private trading rules."
       action={<Link className="button primary" href={`/strategies/new${repository ? `?repository=${repository}` : ""}`}><Plus size={17} /> New strategy</Link>} />
+    <p className="scope-note">AI assistance is planned and has no connected service. Use the visual builder or DSL editor to define rules today.</p>
     <div className="lab-toolbar">
       <label className="search"><Search size={17} /><input aria-label="Search loaded strategies" placeholder="Search name, market or creator" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <label className="field inline-field">Repository<select value={repository} onChange={e => { setRepository(e.target.value); setOffset(0); }}>

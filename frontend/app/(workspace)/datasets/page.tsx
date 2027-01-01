@@ -1,2 +1,2 @@
-import { DatasetList } from "@/components/workspace-pages";
-export default function Page() { return <DatasetList />; }
+import { MarketData } from "@/components/market-data";
+export default function Page() { return <MarketData />; }

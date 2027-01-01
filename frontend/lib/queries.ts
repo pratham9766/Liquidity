@@ -16,7 +16,7 @@ export const useRepos = () => useQuery({ queryKey: keys.repos, queryFn: ({ signa
 export const useInvites = () => useQuery({ queryKey: keys.invites, queryFn: ({ signal }) => api.invitations(signal) });
 export const useDatasets = () => useQuery({ queryKey: keys.datasets, queryFn: ({ signal }) => api.datasets(signal) });
 export const useRepo = (id: string) => useQuery({ queryKey: keys.repo(id), queryFn: ({ signal }) => api.repository(id, signal) });
-export const useMembers = (id: string) => useQuery({ queryKey: keys.members(id), queryFn: ({ signal }) => api.members(id, signal) });
+export const useMembers = (id: string, enabled = true) => useQuery({ queryKey: keys.members(id), enabled, queryFn: ({ signal }) => api.members(id, signal) });
 export function useRepoActivity(ids: string[]) {
   const strategies = useQueries({ queries: ids.map(id => ({
     queryKey: keys.strategies(id), queryFn: ({ signal }: { signal: AbortSignal }) => api.strategies(id, signal),

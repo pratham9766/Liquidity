@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, ArrowDownRight, ArrowRight, Database, FolderGit2, GitBranch, Layers3, LockKeyhole, Mail } from "lucide-react";
+import { Activity, ArrowDownRight, ArrowRight, Database, FolderGit2, GitBranch, Layers3, LockKeyhole, Mail, Plus, Upload } from "lucide-react";
 import { useDatasets, useMe, useRepoActivity, useRepos } from "@/lib/queries";
 import { CreateRepository } from "./repository-actions";
 import { Empty, ErrorNotice, formatDate, Loading, Status } from "./ui";
@@ -32,7 +32,9 @@ export function Overview() {
         <h2>Welcome back, {me.data?.username || "researcher"}.</h2>
         <p>Organize your strategies and research in a private repository.</p>
         <div className="flex flex-wrap items-center gap-2"><CreateRepository />
-          <Link className="button secondary" href="/invitations"><Mail size={16} /> View invitations</Link></div>
+          <Link className="button secondary" href="/strategies/new"><Plus size={16} /> Create strategy</Link>
+          <Link className="button secondary" href="/datasets"><Upload size={16} /> Upload data</Link>
+          <Link className="button secondary" href="/invitations"><Mail size={16} /> Invitations</Link></div>
       </div>
       <div className="welcome-art" aria-hidden="true">
         <svg viewBox="0 0 440 220" preserveAspectRatio="xMidYMid slice">
@@ -60,8 +62,8 @@ export function Overview() {
         {repos.isPending || jobPending ? <Loading label="Loading runs" /> : repos.isError ? <ErrorNotice error={repos.error} retry={() => void repos.refetch()} /> :
           jobError ? <ErrorNotice error={activity.jobs.find(q => q.isError)?.error} retry={() => activity.jobs.forEach(q => void q.refetch())} /> :
           !jobs.length ? <Empty icon={<Activity size={22} />} title="No backtests yet">Completed and queued research runs will appear here.</Empty> :
-          <div className="list">{jobs.slice(0, 5).map(j => <div className="list-row" key={j.id}><span className="row-icon"><Activity size={18} /></span>
-            <span className="row-main"><strong>Run {j.id.slice(0, 8)}</strong><small>{formatDate(j.created_at)}</small></span><Status value={j.status} /></div>)}</div>}
+          <div className="list">{jobs.slice(0, 5).map(j => <Link href={`/backtests/${j.id}`} className="list-row" key={j.id}><span className="row-icon"><Activity size={18} /></span>
+            <span className="row-main"><strong>Run {j.id.slice(0, 8)}</strong><small>{formatDate(j.created_at)}</small></span><Status value={j.status} /></Link>)}</div>}
       </section>
     </div>
     <section className="panel recent-strategies"><div className="panel-heading"><div><div className="eyebrow">STRATEGIES</div><h2>Recent strategies</h2></div>

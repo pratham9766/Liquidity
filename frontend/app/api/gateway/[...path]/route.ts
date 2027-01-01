@@ -24,6 +24,10 @@ const allowed = [
   /^invitations$/,
   /^invitations\/[\w-]+\/(accept|reject|revoke)$/,
   /^datasets$/,
+  /^datasets\/[\w-]+(\/candles)?$/,
+  /^backtests$/,
+  /^backtests\/[\w-]+(\/(results|summary|trades|equity|logs|candles|indicators|markers|series|monthly|distribution|cancel))?$/,
+  /^analytics\/compare$/,
 ];
 
 function failure(status: number, message: string) {
@@ -33,13 +37,14 @@ function failure(status: number, message: string) {
   );
 }
 
-function backend(path: string, method: string, body?: string, access?: string) {
+function backend(path: string, method: string, body?: string | ArrayBuffer, access?: string, contentType?: string, key?: string) {
   const base = process.env.LIQUIDITY_API_URL || "http://127.0.0.1:8000";
   return fetch(`${base.replace(/\/$/, "")}/api/v1/${path}`, {
     method,
     headers: {
-      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(body ? { "Content-Type": contentType || "application/json" } : {}),
       ...(access ? { Authorization: `Bearer ${access}` } : {}),
+      ...(key ? { "Idempotency-Key": key } : {}),
     },
     body,
     cache: "no-store",
@@ -88,15 +93,34 @@ async function handle(request: NextRequest, context: Context) {
     } catch { return failure(403, "Invalid request origin"); }
   }
   const length = Number(request.headers.get("content-length") || 0);
-  if (length > 16384) return failure(413, "Request too large");
-  const body = method === "GET" || method === "DELETE" ? undefined : await request.text();
-  if (body && Buffer.byteLength(body) > 16384) return failure(413, "Request too large");
+  const upload = path === "datasets" && method === "POST";
+  const maximum = upload ? 10_100_000 : 16384;
+  if (length > maximum) return failure(413, "Request too large");
+  // Bound the stream as well, including requests without Content-Length.
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  if (method !== "GET" && method !== "DELETE" && request.body) {
+    const reader = request.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maximum) { await reader.cancel(); return failure(413, "Request too large"); }
+      chunks.push(new Uint8Array(value));
+    }
+  }
+  const bytes = Buffer.concat(chunks);
+  const body = size ? (upload ? Uint8Array.from(bytes).buffer : bytes.toString("utf8")) : undefined;
+  const contentType = upload ? request.headers.get("content-type") || undefined : undefined;
+  if (upload && !contentType?.startsWith("multipart/form-data;")) return failure(400, "Expected a CSV upload");
+  const key = path === "backtests" && method === "POST" ? request.headers.get("idempotency-key") || undefined : undefined;
+  if (key && !/^[\w-]{1,80}$/.test(key)) return failure(400, "Invalid request key");
   const query = new URLSearchParams();
-  for (const key of ["offset", "limit"]) {
+  for (const key of ["offset", "limit", "bins"]) {
     const value = request.nextUrl.searchParams.get(key);
     if (value !== null && /^\d{1,8}$/.test(value)) query.set(key, value);
   }
-  if (/^strategies\/[\w-]+\/versions\/compare$/.test(path)) {
+  if (/^strategies\/[\w-]+\/versions\/compare$/.test(path) || path === "analytics/compare") {
     for (const key of ["left", "right"]) {
       const value = request.nextUrl.searchParams.get(key);
       if (value && /^[\w-]{1,36}$/.test(value)) query.set(key, value);
@@ -121,12 +145,12 @@ async function handle(request: NextRequest, context: Context) {
     if (path === "auth/register" && method === "POST") {
       response = await backend(path, method, body);
     } else {
-      response = access ? await backend(target, method, body, access) : new Response(null, { status: 401 });
+      response = access ? await backend(target, method, body, access, contentType, key) : new Response(null, { status: 401 });
       if (response.status === 401 && refreshToken) {
         rotated = await refresh(refreshToken);
         if (rotated) {
           access = rotated.access_token;
-          response = await backend(target, method, body, access);
+          response = await backend(target, method, body, access, contentType, key);
         }
       }
     }

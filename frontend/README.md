@@ -1,6 +1,6 @@
 # Liquidity frontend
 
-The frontend provides the authenticated workspace, private repositories, profile settings and the Strategy Lab. The backend remains authoritative for permissions and data.
+The frontend provides the authenticated workspace, repositories, Strategy Lab, market data, backtesting and analytics. The backend remains authoritative for permissions and data.
 
 ## Run locally
 
@@ -29,7 +29,7 @@ npm run lint
 npm run build
 ```
 
-Browser tests create accounts and repositories. Run them only against a disposable backend and an associated frontend configured to use that backend. Chrome must be installed.
+Browser tests create accounts and repositories. Run them only against a disposable backend and an associated frontend configured to use that backend. Chrome must be installed. Start the worker with the same disposable database and dataset storage as the test API to run the backtest test. Synthetic candles are test fixtures only.
 
 ```powershell
 $env:LIQUIDITY_E2E_URL = "http://127.0.0.1:3001"
@@ -37,10 +37,12 @@ npm run test:e2e
 Remove-Item Env:LIQUIDITY_E2E_URL
 ```
 
-The suite covers registration, login, logout, refresh, protected routes, repository creation, invitation acceptance, viewer restrictions, validation, API errors and mobile navigation. It skips when the URL is unset.
+The suite covers authentication, repositories, invitations, viewer restrictions, strategy validation, mobile navigation and the CSV-to-backtest workflow. It skips when the URL is unset.
 
 ## Scope
 
-The Strategy Lab supports guided DSL editing, validation, immutable versions and comparison. See [Strategy Lab](../docs/STRATEGY_LAB.md). CSV uploads, backtest submission and analytics charts remain later milestones. Python execution remains disabled. The recent strategy and backtest inventory covers eight repositories, with up to 100 records per repository page.
+The Strategy Lab supports guided DSL editing, validation, immutable versions and comparison. See [Strategy Lab](../docs/STRATEGY_LAB.md). Market Data accepts UTF-8 CSV files with standard column names. Backtesting requires a matching instrument and timeframe, an API and a running worker. Results show backend metrics, assumptions, logs, equity, drawdown, candles, markers, indicators, monthly performance, distribution and paginated trades. Analytics compares completed runs in the same repository.
+
+Python execution remains disabled. AI assistance has no connected service. The recent run inventory covers eight repositories and up to 100 records per repository. Chart views load at most 20,000 points and 10,000 trade markers. Dataset and strategy selectors currently show up to 100 records per page. Repository members can view candle charts only when the run owner explicitly shares CSV chart data.
 
 See the [foundation checklist](../docs/FRONTEND_FOUNDATION_CHECKLIST.md) for integration details.

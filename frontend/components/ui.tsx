@@ -6,7 +6,8 @@ import { ApiError } from "@/lib/api";
 
 export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => void }) {
   const message = error instanceof Error ? error.message : "Something went wrong.";
-  return <div className="notice error" role="alert"><AlertCircle size={17} /><span>{message}</span>
+  return <div className="notice error" role="alert"><AlertCircle size={17} /><span>{message}
+    {error instanceof ApiError && error.fields.length > 0 && <ul>{error.fields.map((f, i) => <li key={i}>{f.field} · {f.message}</li>)}</ul>}</span>
     {retry && !(error instanceof ApiError && error.status === 401) && <button className="text-button" onClick={retry}>Retry</button>}
   </div>;
 }
