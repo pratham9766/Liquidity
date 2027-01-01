@@ -27,6 +27,12 @@ PostgreSQL is the primary database. See [Development setup](docs/DEVELOPMENT_SET
 
 ## Documentation
 
+- [Release verification](docs/RELEASE_VERIFICATION.md)
+- [Frontend handoff](docs/FRONTEND_HANDOFF.md)
+- [API contracts](docs/API_CONTRACTS.md)
+- [Local setup](docs/LOCAL_SETUP.md)
+- [Market data providers](docs/MARKET_DATA_PROVIDERS.md)
+
 - [Product requirements](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Database schema](docs/DATABASE_SCHEMA.md)

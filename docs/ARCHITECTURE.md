@@ -19,6 +19,8 @@ PostgreSQL job queue → worker → deterministic DSL engine
 - ingestion owns bounded CSV validation, provenance and local file storage.
 - engine is independent of HTTP and persistence. jobs and worker own queue transitions and result persistence.
 - backtest_api owns authorized submission, cancellation, reporting and comparison.
+- chart_api serves authorized chart and analytics contracts from normalized data and persisted results.
+- providers defines the CSV and optional external market-data adapters. External access is opt-in.
 - community_api owns private comments, stars, activity and user follows.
 - python_boundary defines an unavailable sandbox interface. strategy_sdk defines the future runner contract.
 

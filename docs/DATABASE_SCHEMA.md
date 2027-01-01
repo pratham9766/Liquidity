@@ -2,6 +2,8 @@
 
 Alembic revision 001 contains the original local prototype. Revision 002 adds private ownership and the backend MVP. Back up the database and dataset storage before upgrading. Revision 002 intentionally cannot be downgraded because removing ownership and version protections would expose private data.
 
+Revision 003 adds an activity lookup index for provider request quotas.
+
 ## Identity and collaboration
 
 - users has a unique normalized email and a password hash.

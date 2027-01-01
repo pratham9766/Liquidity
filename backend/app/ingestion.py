@@ -81,6 +81,8 @@ def normalize(raw: bytes, mapping: dict[str, str], zone: str, timeframe: str) ->
                         raise ValueError("Ambiguous or nonexistent local timestamp")
                     stamp = first
                 stamp = stamp.astimezone(timezone.utc)
+                if stamp.microsecond:
+                    raise ValueError("Timestamps must use whole seconds")
                 prices = [float(row[mapping[k]]) for k in FIELDS[1:]]
                 op, high, low, close, volume = prices
                 if (
@@ -115,6 +117,7 @@ def normalize(raw: bytes, mapping: dict[str, str], zone: str, timeframe: str) ->
                                 "Inconsistent OHLC",
                                 "Duplicate or out-of-order timestamp",
                                 "Ambiguous or nonexistent local timestamp",
+                                "Timestamps must use whole seconds",
                             }
                             else "Invalid timestamp or number",
                         }
@@ -169,23 +172,32 @@ def upload_dataset(
     file: UploadFile = File(),
     symbol: Symbol = Form(),
     timeframe: Timeframe = Form(),
-    source_timezone: str = Form("UTC"),
-    column_mapping: str | None = Form(None),
+    source_timezone: str = Form("UTC", max_length=64),
+    column_mapping: str | None = Form(None, max_length=4096),
     user: User = Depends(current_user),
     db: Session = Depends(database),
 ) -> dict:
     raw = file.file.read(MAX_BYTES + 1)
     try:
+        from .providers import CSVProvider, ProviderRequest
+
         mapping = json.loads(column_mapping) if column_mapping else {k: k for k in FIELDS}
         if not isinstance(mapping, dict) or not all(isinstance(v, str) for v in mapping.values()):
             raise ValueError("Invalid column mapping")
-        rows, report = normalize(raw, mapping, source_timezone, timeframe)
+        payload = CSVProvider().load(
+            ProviderRequest(symbol, timeframe, raw, mapping, source_timezone)
+        )
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from None
+    return persist_dataset(db, user.id, symbol, timeframe, payload)
+
+
+def persist_dataset(db: Session, user_id: str, symbol: str, timeframe: str, payload) -> dict:
+    raw, rows = payload.raw, payload.rows
     checksum = digest(raw)
     existing = db.scalar(
         select(Dataset).where(
-            Dataset.owner_id == user.id,
+            Dataset.owner_id == user_id,
             Dataset.symbol == symbol,
             Dataset.timeframe == timeframe,
             Dataset.checksum == checksum,
@@ -194,23 +206,23 @@ def upload_dataset(
     if existing:
         raise HTTPException(409, "Dataset already imported")
     d = Dataset(
-        owner_id=user.id,
+        owner_id=user_id,
         symbol=symbol,
         timeframe=timeframe,
         checksum=checksum,
         candles=[],
-        source_timezone=source_timezone,
+        source_timezone=payload.timezone,
         row_count=len(rows),
         start_time=datetime.fromisoformat(rows[0][0]),
         end_time=datetime.fromisoformat(rows[-1][0]),
-        metadata_json={"mapping": mapping, **report},
+        metadata_json=payload.metadata,
     )
     db.add(d)
     keys = []
     try:
         db.flush()
         for kind, data, suffix in (
-            ("SOURCE", raw, ".csv"),
+            ("SOURCE", raw, payload.suffix),
             ("NORMALIZED", json.dumps(rows, separators=(",", ":")).encode(), ".json"),
         ):
             key = store(data, suffix)

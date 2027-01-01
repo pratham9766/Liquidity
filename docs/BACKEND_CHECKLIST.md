@@ -1,37 +1,21 @@
-# Backend implementation checklist
-
-## Audit
-
-The original prototype used FastAPI, SQLAlchemy, Alembic and PostgreSQL with a local SQLite development fallback. It had unauthenticated endpoints, globally visible datasets and synchronous EMA simulations. The old API could not safely support multiple users.
+# Backend verification checklist
 
 ## Implemented
 
-- [x] Identity, profiles, expiring and revocable opaque sessions
-- [x] Private repositories, invitations and role checks
-- [x] Strategy metadata, versioned DSL and immutable snapshots
-- [x] CSV mapping, timezone normalization, gap reporting and file checksums
-- [x] Private dataset storage and ownership
-- [x] Deterministic quote-currency OHLC engine with stops, targets and costs
-- [x] Durable job queue, separate worker, cancellation and user quotas
-- [x] Normalized trades and equity, metrics and version comparison
-- [x] Private comments, stars, activity and profile follows
-- [x] Python source validation and disabled sandbox interface
-- [x] API, security, schema, setup and execution documentation
+- Private identity, sessions, repositories, invitations and role checks.
+- Versioned DSL strategies, CSV ingestion, local file checksums and durable worker jobs.
+- Quote-currency OHLC simulation, trades, equity, metrics and comparison.
+- Private collaboration, chart and analytics endpoints, and optional provider adapter.
+- Python source storage and validation with execution disabled.
 
-## Verification and remaining work
+## Verified
 
-- [ ] Observe the PostgreSQL CI migration and constraint tests on the target repository.
-- [ ] Implement and independently verify a disposable Python sandbox before enabling execution.
-- [ ] Run a production security review, load tests and backup/restore drills before public deployment.
-- [ ] Add cross-currency conversion and broker-specific instrument specifications if required.
-- [ ] Develop the new authenticated frontend in a separate milestone.
+See [Release verification](RELEASE_VERIFICATION.md) for actual results and limitations. PostgreSQL 16.16 and SQLite migrations, the automated suite, Ruff and Mypy passed locally. PostgreSQL integration exercises real worker execution, permissions, transactions and row locking.
 
-SQLite integration tests cover the API, permissions, migrations, worker and reference accounting. PostgreSQL is the required deployment database. Revision 002 preserves legacy rows without assigning ownership. Back up before upgrading because the privacy migration cannot be safely downgraded.
+## Remaining release work
 
-## Local verification
-
-- Ruff lint and formatting checks passed.
-- Mypy passed for the application modules.
-- Pytest passed 14 tests, skipped the PostgreSQL-only test and reported one Starlette test-client deprecation warning.
-- Alembic upgrade and schema check passed on the local SQLite database.
-- The local API readiness endpoint returned ready and an unauthenticated repository request returned 401.
+- Review security, load behavior, backup and restore before public deployment.
+- Independently build and verify an isolated Python sandbox before enabling execution.
+- Add cross-currency conversion or broker-specific instrument specifications if required.
+- Build the authenticated frontend using the [handoff](FRONTEND_HANDOFF.md).
+- Verify any external provider entitlement and live integration before enabling it.

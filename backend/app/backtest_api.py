@@ -70,7 +70,11 @@ def submit(
             select(Run).where(Run.user_id == user.id, Run.request_key == idempotency_key)
         )
         if existing:
-            if (existing.dataset_id, existing.version_id, existing.config) != (
+            if (
+                existing.dataset_id,
+                existing.version_id,
+                ExecutionConfig.model_validate(existing.config).model_dump(),
+            ) != (
                 body.dataset_id,
                 body.version_id,
                 body.config.model_dump(),
@@ -85,6 +89,11 @@ def submit(
     if strategy.execution_type != "DSL":
         raise HTTPException(503, "Python sandbox is not available")
     dataset = owned_dataset(db, body.dataset_id, user.id)
+    if (
+        body.config.share_chart_data
+        and (dataset.metadata_json or {}).get("source_type", "CSV") != "CSV"
+    ):
+        raise HTTPException(403, "External provider data cannot be shared")
     try:
         validate_execution(
             StrategyDSL.model_validate(version.spec), body.config, dataset.symbol, dataset.timeframe
@@ -164,6 +173,7 @@ def cancel(
 
 
 @router.get("/backtests/{run_id}/results", response_model=ResultResponse)
+@router.get("/backtests/{run_id}/summary", response_model=ResultResponse)
 def results(
     run_id: str, user: User = Depends(current_user), db: Session = Depends(database)
 ) -> dict:

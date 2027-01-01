@@ -8,7 +8,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.exceptions import HTTPException
 
-from . import auth_api, backtest_api, community_api, ingestion, repository_api, strategy_api
+from . import (
+    auth_api,
+    backtest_api,
+    chart_api,
+    community_api,
+    ingestion,
+    providers,
+    repository_api,
+    strategy_api,
+)
 from .health import router as health_router
 from .request_limits import BodyLimitMiddleware
 
@@ -21,7 +30,9 @@ for router in (
     repository_api.router,
     strategy_api.router,
     ingestion.router,
+    providers.router,
     backtest_api.router,
+    chart_api.router,
     community_api.router,
 ):
     app.include_router(router)
@@ -39,9 +50,11 @@ async def request_id(request: Request, call_next):
                 "error": {
                     "code": "BODY_TOO_LARGE",
                     "message": "Request body exceeds the limit",
+                    "field_errors": [],
                     "request_id": request.state.request_id,
                 }
             },
+            headers={"X-Request-ID": request.state.request_id},
         )
     response = await call_next(request)
     response.headers["X-Request-ID"] = request.state.request_id
@@ -104,4 +117,6 @@ def root():
 def retired_api(legacy_path: str):
     from fastapi import HTTPException
 
+    if legacy_path.startswith("v1/"):
+        raise HTTPException(404, "Endpoint not found")
     raise HTTPException(410, "Legacy API retired. Use authenticated /api/v1 endpoints.")

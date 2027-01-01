@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -171,3 +172,4 @@ class Activity(Base):
     repository_id: Mapped[str | None] = mapped_column(ForeignKey("repositories.id"), index=True)
     kind: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    __table_args__ = (Index("ix_activity_kind_created", "kind", "created_at"),)

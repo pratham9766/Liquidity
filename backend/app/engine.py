@@ -44,6 +44,7 @@ class ExecutionConfig(Strict):
     leverage: float = Field(default=10, ge=1, le=100)
     lot_step: float = Field(default=0.01, ge=0.001, le=100)
     min_lots: float = Field(default=0.01, ge=0.001, le=100)
+    share_chart_data: bool = False
 
 
 def indicator_values(closes: list[float], kind: str, period: int) -> list[float | None]:

@@ -239,6 +239,65 @@ def test_backtest_pipeline(client, make_user):
     assert client.get(
         "/api/v1/analytics/compare", headers=owner, params={"left": run_id, "right": run_id}
     ).json()["same_dataset"]
+    chart = client.get(
+        f"/api/v1/backtests/{run_id}/candles", headers=owner, params={"limit": 2}
+    ).json()
+    assert len(chart["items"]) == 2 and chart["next_offset"] == 2
+    assert isinstance(chart["items"][0]["time"], int)
+    series = client.get(f"/api/v1/backtests/{run_id}/drawdown", headers=owner).json()["items"]
+    assert len(series) == 3 and all(p["drawdown_pct"] >= 0 for p in series)
+    assert (
+        len(client.get(f"/api/v1/backtests/{run_id}/markers", headers=owner).json()["items"]) == 2
+    )
+    assert (
+        client.get(f"/api/v1/backtests/{run_id}/monthly", headers=owner).json()[0]["month"]
+        == "2026-01"
+    )
+    assert (
+        sum(
+            b["count"]
+            for b in client.get(f"/api/v1/backtests/{run_id}/distribution", headers=owner).json()
+        )
+        == 1
+    )
+    viewer_id, viewer, _ = make_user("chartviewer")
+    invite = client.post(
+        f"/api/v1/repositories/{repo}/invitations",
+        headers=owner,
+        json={"user_id": viewer_id, "role": "VIEWER"},
+    ).json()["id"]
+    assert client.post(f"/api/v1/invitations/{invite}/accept", headers=viewer).status_code == 200
+    assert client.get(f"/api/v1/backtests/{run_id}/candles", headers=viewer).status_code == 403
+    shared_body = {**body, "config": {**body["config"], "share_chart_data": True}}
+    shared_id = client.post("/api/v1/backtests", headers=owner, json=shared_body).json()["id"]
+    assert client.get(f"/api/v1/backtests/{shared_id}/candles", headers=viewer).status_code == 200
+    assert (
+        client.get(f"/api/v1/datasets/{body['dataset_id']}/candles", headers=viewer).status_code
+        == 404
+    )
+    assert client.post(f"/api/v1/backtests/{shared_id}/cancel", headers=owner).status_code == 200
+    ema_spec = {
+        **SPEC,
+        "entry": [
+            {
+                "operator": "above",
+                "left": {"kind": "ema", "period": 2},
+                "right": {"kind": "constant", "value": 0},
+            }
+        ],
+    }
+    new_version = client.post(
+        f"/api/v1/strategies/{strategy.json()['id']}/versions",
+        headers=owner,
+        json={"spec": ema_spec},
+    ).json()["id"]
+    chart_run = client.post(
+        "/api/v1/backtests", headers=owner, json={**body, "version_id": new_version}
+    ).json()["id"]
+    series = client.get(f"/api/v1/backtests/{chart_run}/indicators", headers=owner).json()["series"]
+    assert series[0]["name"] == "ema:2"
+    assert series[0]["values"][0]["value"] == pytest.approx(1.10005)
+    assert client.post(f"/api/v1/backtests/{chart_run}/cancel", headers=owner).status_code == 200
     again = client.post("/api/v1/backtests", headers=owner, json=body).json()["id"]
     third = client.post("/api/v1/backtests", headers=owner, json=body).json()["id"]
     assert client.post("/api/v1/backtests", headers=owner, json=body).status_code == 429

@@ -17,3 +17,5 @@ Python execution is disabled. Never run user source in the API process or ordina
 ## Data handling
 
 CSV files are bounded, checked for schema and numeric validity, and stored under generated keys. The server verifies normalized file checksums before execution. Invalid rows and gaps are reported without filling missing prices. Existing unowned records are never exposed to users.
+
+Dataset chart access requires ownership or explicit CSV sharing on a repository run. External provider chart sharing is prohibited. Provider credentials stay on the server and requests are rate limited. See [Market data providers](MARKET_DATA_PROVIDERS.md) for licensing and operational constraints.
