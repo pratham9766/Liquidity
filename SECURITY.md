@@ -1,5 +1,3 @@
 # Security
 
-This starter is intended for a trusted local environment. Keep the API and database bound to localhost. Authentication and user isolation are not implemented, so do not expose the service publicly.
-
-Report security concerns privately to a repository maintainer through GitHub. Avoid posting credentials or sensitive datasets in issues.
+See [Backend security](docs/SECURITY.md) for the trust model, deployment guidance and private data handling. Report security issues privately to a repository maintainer through GitHub. Do not include credentials or sensitive datasets in public issues.

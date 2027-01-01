@@ -1,37 +1,33 @@
 # Architecture
 
-## Current foundation
+## Components
 
-The existing application is a modular-monolith starter. FastAPI serves the browser assets and API from the same origin. PostgreSQL is the persistent store, SQLAlchemy handles transactions, and Alembic owns schema changes. The current UI uses plain HTML, CSS and JavaScript to retain the working offline workflow without a second runtime or build step. This is a temporary, documented alternative to the proposed Next.js frontend. Reassess before introducing multi-page authenticated repository workflows.
+The backend is a FastAPI modular monolith. PostgreSQL is the primary database, SQLAlchemy manages transactions and Alembic owns schema changes. A separate Python worker claims durable jobs from PostgreSQL. The worker uses the same typed engine as the API's validation layer.
 
 ```
-Browser → FastAPI routes → validation / simulation → SQLAlchemy → PostgreSQL
-                       ↘ health checks → migration revision
+API client → FastAPI routers → authorization → SQLAlchemy → PostgreSQL
+                      ↘ local dataset storage
+PostgreSQL job queue → worker → deterministic DSL engine
+                            ↘ normalized results → PostgreSQL
 ```
 
-## Boundaries
+## Module boundaries
 
-| Area | Current location | Responsibility |
-| --- | --- | --- |
-| HTTP | backend/app/main.py | Request handling and persistence orchestration |
-| Domain | backend/app/domain.py | CSV validation, typed strategy parameters, deterministic simulation |
-| Persistence | backend/app/models.py and db.py | Relational records, sessions and connection configuration |
-| Operations | backend/app/health.py | Liveness and database/migration readiness |
-| Schema | backend/migrations | Ordered Alembic revisions |
-| Browser | backend/frontend | Same-origin responsive UI and API calls |
+- auth_api, security and dependencies own identity, opaque sessions and permission checks.
+- repository_api owns private repository membership and invitations.
+- strategy_api and strategy_schema own append-only version history and typed rules.
+- ingestion owns bounded CSV validation, provenance and local file storage.
+- engine is independent of HTTP and persistence. jobs and worker own queue transitions and result persistence.
+- backtest_api owns authorized submission, cancellation, reporting and comparison.
+- community_api owns private comments, stars, activity and user follows.
+- python_boundary defines an unavailable sandbox interface. strategy_sdk defines the future runner contract.
 
-The next refactor should split HTTP routes into identity, repository, ingestion and backtest modules as their responsibilities grow. Keep the engine independent of HTTP, database and provider clients. Introduce storage and job adapters when ingestion and asynchronous execution require them.
+## Infrastructure decisions
 
-## Data and reproducibility
+PostgreSQL row locking and SKIP LOCKED provide the initial queue. Redis and Celery can be introduced when measured throughput or scheduling needs justify them. Dataset files use a private local directory behind storage functions. A remote object storage adapter can replace these functions later. Neither a cloud provider nor Docker is needed for DSL execution after local dependencies and the database are installed.
 
-Datasets currently store validated candle arrays in JSON and a source SHA-256 checksum. Strategies have version rows and runs reference a version and dataset with an engine version and configuration. The API offers no edit operation for versions. Database-level immutability and ownership enforcement remain future work. Large candle arrays and results should move to a storage adapter and indexed result tables when needed.
-
-The starter simulation is long-only EMA crossover with next-open fills and a per-order fee. It is synchronous and uses simplified fully invested sizing. It does not model spread, slippage, financing, conversion, margin or stops. Do not use its results as broker-equivalent performance.
+The previous unauthenticated API and browser prototype are retired. The backend redirects the root to OpenAPI documentation. Existing legacy rows remain unowned and inaccessible through the new API. A reviewed migration is required to assign ownership to any legacy data.
 
 ## Trust boundaries
 
-The current system is a single-user local prototype without authentication. Bind the API and PostgreSQL to loopback. Public deployment requires authentication, authorization, CSRF protection for cookie sessions, rate limits, upload limits at the HTTP server and audit trails. No generated or uploaded code is executed.
-
-## Planned components
-
-Identity will own accounts and profiles. The repository will own visibility, immutable published versions, licensing and fork lineage. Ingestion will own source provenance, validation and storage. Backtest orchestration will queue work for a separate process using the pure engine. Community and discovery will consume authorized repository data. AI will produce validated drafts only after the DSL and engine are stable.
+All private endpoints require bearer authentication and server-side authorization. Passwords use scrypt and session tokens are random and stored only as hashes. Python source is parsed for basic structure but never imported or executed. The local SQLite option is for development and tests only. PostgreSQL is required for production queue concurrency.
