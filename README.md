@@ -73,6 +73,32 @@ From the backend directory, with the virtual environment installed:
 ..\.venv\Scripts\python -m pytest -q
 ```
 
+Run the foundation checks from `backend`.
+
+```powershell
+..\.venv\Scripts\python -m ruff check .
+..\.venv\Scripts\python -m ruff format --check .
+..\.venv\Scripts\python -m mypy app
+node --check frontend/app.js
+```
+
+With PostgreSQL running and `.env` configured, verify migrations from `backend`.
+
+```powershell
+..\.venv\Scripts\python -m alembic upgrade head
+..\.venv\Scripts\python -m alembic check
+```
+
+The API exposes `/api/health/live` for process health and `/api/health/ready` for database and migration readiness. Tests use a disposable SQLite database. CI additionally checks migrations against PostgreSQL.
+
+## Product and architecture
+
+- [Product plan](LIQUIDITY_PLAN.md)
+- [Implementation milestones](docs/IMPLEMENTATION_PLAN.md)
+- [Architecture and trust boundaries](docs/ARCHITECTURE.md)
+- [Strategy schema baseline](docs/STRATEGY_SCHEMA.md)
+- [Foundation audit and verification](docs/FOUNDATION_AUDIT.md)
+
 To stop PostgreSQL, run `docker compose down` from the repository root. The named volume is retained. Back up the database before destructive changes.
 
 ## Collaboration and security
