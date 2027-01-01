@@ -47,6 +47,8 @@ PostgreSQL is the primary database. See [Development setup](docs/DEVELOPMENT_SET
 
 Python source can be stored and versioned, but execution is disabled until a secure sandbox is implemented and verified. Account currency must match the instrument quote currency. The legacy unauthenticated API is retired and the previous browser prototype is no longer served. No frontend was built for the backend milestone.
 
+The authenticated frontend foundation is available in [frontend](frontend/README.md). Start the backend first, then follow the frontend setup.
+
 This is research software. Historical results do not predict live performance. Keep services bound to loopback for local development.
 
 ## Collaboration

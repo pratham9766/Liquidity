@@ -38,8 +38,6 @@ Example strategy body using synthetic parameters
     "schema_version": "1.0",
     "symbol": "EURUSD",
     "timeframe": "M15",
-    "symbol": "EURUSD",
-    "timeframe": "M15",
     "side": "long",
     "entry": [{"operator": "crosses_above", "left": {"kind": "ema", "period": 20}, "right": {"kind": "ema", "period": 50}}],
     "risk": {"risk_percent": 1, "stop_pips": 20, "reward_multiple": 2}
